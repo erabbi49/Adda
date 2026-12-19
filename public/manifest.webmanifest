@@ -1,0 +1,10 @@
+{
+  "name": "Hello",
+  "short_name": "Hello",
+  "description": "Private conversations, made simple.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10131b",
+  "theme_color": "#10131b",
+  "icons": []
+}
