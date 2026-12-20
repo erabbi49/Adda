@@ -273,7 +273,8 @@ export default { async fetch(req:Request,env:Env):Promise<Response> {
   if(p==="/api/health"&&req.method==="GET")return response({ok:true,app:"Adda"});
   if(p==="/api/auth/register"&&req.method==="POST")return register(req,env);
   if(p==="/api/auth/login"&&req.method==="POST")return login(req,env);
-  if(p==="/api/auth/recover"&&req.method==="POST")return resetWithCode(req,env);\n  if(p==="/api/auth/recover/questions"&&req.method==="POST")return resetWithQuestions(req,env);
+  if(p==="/api/auth/recover"&&req.method==="POST")return resetWithCode(req,env);
+  if(p==="/api/auth/recover/questions"&&req.method==="POST")return resetWithQuestions(req,env);
   if(p==="/api/auth/me"&&req.method==="GET"){const u=await auth(req,env.DB);return u?response({user:publicUser(u)}):response({error:"Not signed in."},401);}
   if(p==="/api/auth/logout"&&req.method==="POST"){const t=getCookie(req);if(t)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await hash(t)).run();return response({ok:true},200,{"set-cookie":setCookie("",0)});}
   const u=await requireAuth(req,env);
