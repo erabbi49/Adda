@@ -1,129 +1,59 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, LockKeyhole, MessageCircle, Search, ShieldCheck, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleUserRound, LogOut, MessageCircle, MessageSquare, Plus, Search, Send, Settings, ShieldCheck, UserPlus, Users, X } from "lucide-react";
 
-type User = { id: string; username: string; displayName: string; email: string | null; phone: string | null };
-type Mode = "login" | "register";
-
-const starters = [
-  { icon: MessageCircle, title: "Private chats", detail: "Conversations between you and your contacts." },
-  { icon: Users, title: "Groups", detail: "Bring people together in one conversation." },
-  { icon: ShieldCheck, title: "Privacy first", detail: "Message requests help you control who can reach you." }
-];
-
-export default function App() {
-  const [mode, setMode] = useState<Mode>("register");
-  const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [password, setPassword] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [user, setUser] = useState<User | null>(null);
-  const [apiReady, setApiReady] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/health", { credentials: "same-origin" })
-      .then((r) => { if (!r.ok) throw new Error("API unavailable"); return r.json(); })
-      .then(() => {
-        if (!active) return;
-        setApiReady(true);
-        return fetch("/api/auth/me", { credentials: "same-origin" });
-      })
-      .then(async (r) => {
-        if (!active || !r) return;
-        if (r.ok) {
-          const data = await r.json() as { user: User };
-          setUser(data.user);
-        }
-      })
-      .catch(() => { if (active) setApiReady(false); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setSubmitting(true);
-    try {
-      const response = await fetch(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ username, password, ...(mode === "register" ? { displayName, email, phone } : {}) })
-      });
-      const data = await response.json() as { user?: User; error?: string };
-      if (!response.ok || !data.user) throw new Error(data.error || "Something went wrong. Please try again.");
-      setUser(data.user);
-      setPassword("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not connect. Try again.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => undefined);
-    setUser(null);
-    setPassword("");
-    setMode("login");
-  }
-
-  return (
-    <main className="shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="Hello home"><span className="brand-mark">h</span><span>Hello</span></a>
-        <button className="icon-button" aria-label="Search" disabled><Search size={19} /></button>
-      </header>
-      <section className="hero">
-        <div className="eyebrow"><span className="pulse" /> YOUR SPACE TO CONNECT</div>
-        <h1>Say hello to<br /><span>better conversations.</span></h1>
-        <p className="intro">A calmer place for your messages, people, and groups. Your conversations start here.</p>
-        <section className="auth-card" aria-label="Account access">
-          {user ? (
-            <div className="signed-in">
-              <div className="feature-icon"><ShieldCheck size={20} /></div>
-              <h2>Welcome, {user.displayName}</h2>
-              <p className="auth-subtitle">Signed in as @{user.username}</p>
-              <p className="api-note">Your Hello account is ready. Messaging features are being built next.</p>
-              <button className="primary" onClick={logout}>Sign out <ArrowRight size={16} /></button>
-            </div>
-          ) : (
-            <>
-              <div className="auth-heading">
-                <div><div className="auth-kicker"><LockKeyhole size={13} /> HELLO ACCOUNT</div><h2>{mode === "register" ? "Create your account" : "Welcome back"}</h2></div>
-                <div className="mode-switch">
-                  <button className={mode === "login" ? "selected" : ""} onClick={() => { setMode("login"); setError(""); }}>Log in</button>
-                  <button className={mode === "register" ? "selected" : ""} onClick={() => { setMode("register"); setError(""); }}>Sign up</button>
-                </div>
-              </div>
-              {!apiReady && !loading && <p className="api-warning">Account service is not deployed yet. You can preview the interface; sign-in will become available after backend deployment.</p>}
-              <form onSubmit={submit}>
-                {mode === "register" && <label>Display name<input autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Your name" maxLength={48} required /></label>}
-                <label>Username<input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Choose a username" minLength={3} maxLength={24} pattern="[a-zA-Z0-9_]+" required /></label>
-                <label>Password<input autoComplete={mode === "register" ? "new-password" : "current-password"} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === "register" ? "At least 10 characters" : "Your password"} minLength={mode === "register" ? 10 : 1} maxLength={128} required /></label>
-                {mode === "register" && <div className="optional-fields"><label>Email <span>OPTIONAL</span><input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label><label>Phone <span>OPTIONAL</span><input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+880..." /></label></div>}
-                {error && <p className="form-error" role="alert">{error}</p>}
-                <button className="primary submit" type="submit" disabled={!apiReady || loading || submitting}>{submitting ? "Please wait…" : mode === "register" ? "Create account" : "Log in"} <ArrowRight size={16} /></button>
-              </form>
-              <p className="auth-foot">By continuing, you agree to use Hello respectfully and keep your account secure.</p>
-            </>
-          )}
-        </section>
-      </section>
-      <section className="features" aria-label="Hello features">
-        {starters.map(({ icon: Icon, title, detail }) => (
-          <article className="feature" key={title}>
-            <div className="feature-icon"><Icon size={20} strokeWidth={1.8} /></div>
-            <h2>{title}</h2><p>{detail}</p>
-          </article>
-        ))}
-      </section>
-      <footer>HELLO <span>·</span> A NEW WAY TO STAY CLOSE</footer>
-    </main>
-  );
+type User={id:string;username:string;displayName:string;email:string|null;phone:string|null};
+type Message={id:string;sender_id:string;body:string|null;message_type:string;created_at:number;username:string;display_name:string};
+type Conversation={id:string;kind:"direct"|"group";title:string|null;updated_at:number;last_message:string|null;last_message_at:number|null;peer?:{id:string;username:string;display_name:string}|null};
+type Contact=User&{createdAt:number};
+type RequestItem={id:string;status:string;createdAt:number;user:User};
+type Tab="chats"|"contacts"|"requests"|"profile";
+async function api<T>(path:string,init:RequestInit={}):Promise<T>{
+ const r=await fetch(path,{credentials:"same-origin",...init,headers:{"content-type":"application/json",...(init.headers??{})}});
+ const d=await r.json().catch(()=>({error:"Server response could not be read."})) as T&{error?:string};
+ if(!r.ok)throw new Error(d.error||"Request failed.");
+ return d;
 }
+const dateTime=(n:number)=>new Date(n*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+export default function App(){
+ const [mode,setMode]=useState<"login"|"register">("register");
+ const [user,setUser]=useState<User|null>(null);
+ const [username,setUsername]=useState(""),[displayName,setDisplayName]=useState(""),[password,setPassword]=useState(""),[email,setEmail]=useState(""),[phone,setPhone]=useState("");
+ const [tab,setTab]=useState<Tab>("chats"),[conversations,setConversations]=useState<Conversation[]>([]),[contacts,setContacts]=useState<Contact[]>([]),[requests,setRequests]=useState<RequestItem[]>([]);
+ const [selected,setSelected]=useState<Conversation|null>(null),[messages,setMessages]=useState<Message[]>([]),[draft,setDraft]=useState("");
+ const [search,setSearch]=useState(""),[results,setResults]=useState<User[]>([]),[error,setError]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
+ const [showNewGroup,setShowNewGroup]=useState(false),[groupName,setGroupName]=useState(""),[groupMembers,setGroupMembers]=useState<string[]>([]);
+ const [menuOpen,setMenuOpen]=useState(false);
+ const refresh=useCallback(async()=>{
+  if(!user)return;
+  try{
+   const [c,ct,r]=await Promise.all([api<{conversations:Conversation[]}>("/api/conversations"),api<{contacts:Contact[]}>("/api/contacts"),api<{requests:RequestItem[]}>("/api/requests")]);
+   setConversations(c.conversations);setContacts(ct.contacts);setRequests(r.requests);
+  }catch(e){setError(e instanceof Error?e.message:"Could not refresh.");}
+ },[user]);
+ useEffect(()=>{let alive=true;api<{user:User}>("/api/auth/me").then(d=>{if(alive)setUser(d.user)}).catch(()=>{}).finally(()=>{if(alive)setLoading(false)});return()=>{alive=false}},[]);
+ useEffect(()=>{if(!user)return;void refresh();const t=window.setInterval(()=>void refresh(),7000);return()=>window.clearInterval(t)},[user,refresh]);
+ useEffect(()=>{if(!user||!selected)return;let alive=true;const load=()=>api<{messages:Message[]}>(`/api/conversations/${selected.id}/messages`).then(d=>{if(alive)setMessages(d.messages)}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load messages.")});void load();const t=window.setInterval(()=>void load(),4000);return()=>{alive=false;window.clearInterval(t)}},[user,selected]);
+ useEffect(()=>{if(!search.trim()||!user){setResults([]);return}let alive=true;const t=window.setTimeout(()=>api<{users:User[]}>(`/api/users/search?q=${encodeURIComponent(search)}`).then(d=>{if(alive)setResults(d.users)}).catch(()=>{}),250);return()=>{alive=false;window.clearTimeout(t)}},[search,user]);
+ async function authSubmit(e:FormEvent){e.preventDefault();setError("");setBusy(true);try{const d=await api<{user:User}>(`/api/auth/${mode}`,{method:"POST",body:JSON.stringify({username,password,...(mode==="register"?{displayName,email,phone}:{})})});setUser(d.user);setPassword("")}catch(e){setError(e instanceof Error?e.message:"Could not sign in.")}finally{setBusy(false)}}
+ async function logout(){await api("/api/auth/logout",{method:"POST"}).catch(()=>{});setUser(null);setSelected(null);setMessages([])}
+ async function sendMessage(e:FormEvent){e.preventDefault();if(!selected||!draft.trim())return;const text=draft.trim();setDraft("");try{await api(`/api/conversations/${selected.id}/messages`,{method:"POST",body:JSON.stringify({body:text})});const d=await api<{messages:Message[]}>(`/api/conversations/${selected.id}/messages`);setMessages(d.messages);void refresh()}catch(e){setDraft(text);setError(e instanceof Error?e.message:"Message not sent.")}}
+ async function sendRequest(id:string){try{await api("/api/requests",{method:"POST",body:JSON.stringify({userId:id})});setSearch("");setResults([]);setError("Message request sent.")}catch(e){setError(e instanceof Error?e.message:"Request failed.")}}
+ async function answerRequest(id:string,accept:boolean){try{await api(`/api/requests/${id}/${accept?"accept":"decline"}`,{method:"POST"});await refresh()}catch(e){setError(e instanceof Error?e.message:"Could not update request.")}}
+ async function createGroup(e:FormEvent){e.preventDefault();try{await api("/api/groups",{method:"POST",body:JSON.stringify({title:groupName,memberIds:groupMembers})});setShowNewGroup(false);setGroupName("");setGroupMembers([]);await refresh()}catch(e){setError(e instanceof Error?e.message:"Could not create group.")}}
+ const selectedTitle=selected?.kind==="group"?selected.title:(selected?.peer?.display_name??"Conversation");
+ const filtered=useMemo(()=>conversations,[conversations]);
+ if(loading)return <div className="loading-screen"><span className="brand-mark">a</span><p>Opening Adda…</p></div>;
+ if(!user)return <main className="auth-shell"><div className="auth-brand"><span className="brand-mark">a</span><span>Adda</span></div><section className="auth-card auth-page"><div className="auth-heading"><div><div className="auth-kicker"><ShieldCheck size={14}/> YOUR PRIVATE SPACE</div><h1>{mode==="register"?"Make room for connection.":"Good to see you again."}</h1><p className="auth-subtitle">Your people. Your conversations. One place.</p></div></div><div className="mode-switch"><button className={mode==="login"?"selected":""} onClick={()=>{setMode("login");setError("")}}>Log in</button><button className={mode==="register"?"selected":""} onClick={()=>{setMode("register");setError("")}}>Create account</button></div><form onSubmit={authSubmit}>{mode==="register"&&<label>Display name<input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Your name" maxLength={48} required/></label>}<label>Username<input value={username} onChange={e=>setUsername(e.target.value)} placeholder="Username" autoComplete="username" minLength={3} maxLength={24} required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==="register"?"At least 10 characters":"Your password"} minLength={mode==="register"?10:1} maxLength={128} autoComplete={mode==="register"?"new-password":"current-password"} required/></label>{mode==="register"&&<div className="optional-fields"><label>Email <span>OPTIONAL</span><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Phone <span>OPTIONAL</span><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+880"/></label></div>}{error&&<p className="form-error">{error}</p>}<button className="primary submit" disabled={busy}>{busy?"Please wait…":mode==="register"?"Create account":"Log in"}</button></form><p className="auth-foot">Use a strong, unique password. Keep your recovery codes private.</p></section></main>;
+ return <main className="app-shell"><aside className="sidebar"><div className="sidebar-brand"><span className="brand-mark">a</span><b>Adda</b><button className="mobile-menu" onClick={()=>setMenuOpen(!menuOpen)}><ChevronDown size={18}/></button></div><div className="me-card"><div className="avatar">{user.displayName.slice(0,1).toUpperCase()}</div><div className="me-copy"><b>{user.displayName}</b><span>@{user.username}</span></div><button className="plain-icon" onClick={logout} title="Sign out"><LogOut size={17}/></button></div><div className="nav-label">WORKSPACE</div><nav className={menuOpen?"nav-menu open":"nav-menu"}><button className={tab==="chats"?"nav-item active":"nav-item"} onClick={()=>{setTab("chats");setSelected(null);setMenuOpen(false)}}><MessageSquare size={18}/> Chats <span>{conversations.length}</span></button><button className={tab==="contacts"?"nav-item active":"nav-item"} onClick={()=>{setTab("contacts");setSelected(null);setMenuOpen(false)}}><Users size={18}/> Contacts <span>{contacts.length}</span></button><button className={tab==="requests"?"nav-item active":"nav-item"} onClick={()=>{setTab("requests");setSelected(null);setMenuOpen(false)}}><UserPlus size={18}/> Requests {requests.length>0&&<em>{requests.length}</em>}</button><button className={tab==="profile"?"nav-item active":"nav-item"} onClick={()=>{setTab("profile");setSelected(null);setMenuOpen(false)}}><Settings size={18}/> Account</button></nav><div className="sidebar-bottom"><ShieldCheck size={16}/><span>Private by design</span></div></aside>
+ <section className="main-panel"><header className="panel-header"><div><span className="panel-kicker">YOUR SPACE</span><h1>{selected?selectedTitle:tab==="chats"?"Messages":tab==="contacts"?"Your contacts":tab==="requests"?"Message requests":"Account settings"}</h1></div>{tab==="chats"&&!selected&&<button className="new-chat" onClick={()=>setTab("contacts")}><Plus size={17}/> New chat</button>}{selected&&<div className="chat-header-actions"><span className="online-dot"/> Private conversation</div>}</header>
+ {error&&<div className="toast" role="status">{error}<button onClick={()=>setError("")}><X size={15}/></button></div>}
+ {selected?<section className="conversation"><button className="back-button" onClick={()=>setSelected(null)}><ArrowLeft size={17}/> All chats</button><div className="message-list">{messages.length===0?<div className="empty-chat"><div className="empty-symbol"><MessageCircle size={25}/></div><b>Start the conversation</b><p>Say hello. Your messages will appear here.</p></div>:messages.map(m=><div key={m.id} className={m.sender_id===user.id?"message-row own":"message-row"}><div className="message-bubble">{m.sender_id!==user.id&&<b className="sender-name">{m.display_name}</b>}<p>{m.body}</p><time>{dateTime(m.created_at)}</time></div></div>)}</div><form className="composer" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Write a message…" maxLength={4000}/><button disabled={!draft.trim()} aria-label="Send message"><Send size={18}/></button></form></section>:
+ <section className="content-area">{tab==="chats"&&<><div className="list-heading"><span>RECENT CONVERSATIONS</span><button onClick={()=>void refresh()}>Refresh</button></div>{filtered.length===0?<div className="empty-state"><div className="empty-symbol"><MessageCircle size={25}/></div><h2>Your conversations start here</h2><p>Add a contact to begin a private conversation, or create a group.</p><button className="primary" onClick={()=>setTab("contacts")}>Find people <ArrowRightIcon/></button></div>:<div className="conversation-list">{filtered.map(c=><button className="conversation-item" key={c.id} onClick={()=>setSelected(c)}><div className="avatar">{(c.kind==="group"?(c.title??"G"):c.peer?.display_name??"C").slice(0,1).toUpperCase()}</div><div className="conversation-copy"><b>{c.kind==="group"?c.title:c.peer?.display_name??"Direct chat"}</b><span>{c.last_message??(c.kind==="group"?"Group conversation":"Say hello to start chatting")}</span></div><time>{c.last_message_at?dateTime(c.last_message_at):""}</time></button>)}</div>}</>}
+ {tab==="contacts"&&<><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search by username or name…"/></div>{search.trim()&&<div className="search-results">{results.map(r=><div className="person-row" key={r.id}><div className="avatar">{r.displayName.slice(0,1).toUpperCase()}</div><div className="person-copy"><b>{r.displayName}</b><span>@{r.username}</span></div><button className="outline-action" onClick={()=>void sendRequest(r.id)}>Send request</button></div>)}{results.length===0&&<p className="muted">No matching users found.</p>}</div>}<div className="list-heading"><span>YOUR CONTACTS · {contacts.length}</span>{contacts.length>0&&<button onClick={()=>setShowNewGroup(true)}><Plus size={14}/> New group</button>}</div>{contacts.length===0?<div className="empty-state compact"><div className="empty-symbol"><Users size={24}/></div><h2>No contacts yet</h2><p>Search for a username above and send a message request. Contacts are added when the request is accepted.</p></div>:contacts.map(c=><div className="person-row" key={c.id}><div className="avatar">{c.displayName.slice(0,1).toUpperCase()}</div><div className="person-copy"><b>{c.displayName}</b><span>@{c.username}</span></div><button className="outline-action" onClick={()=>{setTab("chats");setSelected(conversations.find(v=>v.peer?.id===c.id)??null)}}>Message</button></div>)}</>}
+ {tab==="requests"&&<>{requests.length===0?<div className="empty-state"><div className="empty-symbol"><UserPlus size={24}/></div><h2>All caught up</h2><p>New message requests will appear here.</p></div>:requests.map(r=><div className="person-row" key={r.id}><div className="avatar">{r.user.displayName.slice(0,1).toUpperCase()}</div><div className="person-copy"><b>{r.user.displayName}</b><span>@{r.user.username} wants to connect</span></div><button className="outline-action accept" onClick={()=>void answerRequest(r.id,true)}><Check size={15}/> Accept</button><button className="plain-icon" onClick={()=>void answerRequest(r.id,false)} title="Decline"><X size={17}/></button></div>)}</>}
+ {tab==="profile"&&<div className="profile-card"><div className="profile-avatar">{user.displayName.slice(0,1).toUpperCase()}</div><h2>{user.displayName}</h2><p>@{user.username}</p><div className="profile-meta"><span>EMAIL</span><b>{user.email||"Not added"}</b><span>PHONE</span><b>{user.phone||"Not added"}</b></div><button className="outline-action" onClick={logout}><LogOut size={16}/> Sign out</button></div>}</section>}
+ </section>
+ {showNewGroup&&<div className="modal-backdrop" onClick={()=>setShowNewGroup(false)}><form className="modal-card" onSubmit={createGroup} onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Create a group</h2><button type="button" className="plain-icon" onClick={()=>setShowNewGroup(false)}><X size={18}/></button></div><label>Group name<input value={groupName} onChange={e=>setGroupName(e.target.value)} maxLength={60} required placeholder="Give your group a name"/></label><p className="modal-caption">Choose contacts to add</p>{contacts.map(c=><label className="member-choice" key={c.id}><input type="checkbox" checked={groupMembers.includes(c.id)} onChange={e=>setGroupMembers(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/><span>{c.displayName} <small>@{c.username}</small></span></label>)}<button className="primary submit" disabled={!groupMembers.length}>Create group</button></form></div>}
+ </main>;
+}
+function ArrowRightIcon(){return <span aria-hidden="true">→</span>}
