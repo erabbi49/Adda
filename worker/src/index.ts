@@ -83,7 +83,8 @@ async function recoverySetup(req:Request,env:Env,u:UserRow) {
  }
  await env.DB.batch([env.DB.prepare("DELETE FROM security_questions WHERE user_id=?").bind(u.id),env.DB.prepare("DELETE FROM recovery_codes WHERE user_id=?").bind(u.id),...batch]);
  const codes=Array.from({length:8},()=>token(8).toUpperCase());
- await env.DB.batch(codes.map(c=>env.DB.prepare("INSERT INTO recovery_codes(id,user_id,code_hash,created_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),u.id,await hash(c),now)));
+ const codeHashes=await Promise.all(codes.map(c=>hash(c)));
+ await env.DB.batch(codes.map((c,i)=>env.DB.prepare("INSERT INTO recovery_codes(id,user_id,code_hash,created_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),u.id,codeHashes[i],now)));
  return response({ok:true,recoveryCodes:codes,warning:"Save these codes somewhere private. Each code can be used once."});
 }
 async function resetWithCode(req:Request,env:Env) {
