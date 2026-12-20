@@ -234,12 +234,15 @@ async function notifyCallPeers(env:Env,id:string,fromUser:string,signalType:"han
 async function callAction(req:Request,env:Env,u:UserRow,id:string,action:string) {
  const call=await env.DB.prepare("SELECT c.id,c.conversation_id,c.status,c.started_by FROM call_sessions c JOIN call_participants p ON p.call_id=c.id WHERE c.id=? AND p.user_id=?").bind(id,u.id).first<{id:string;conversation_id:string;status:string;started_by:string}>();
  if(!call)return response({error:"Call not found."},404);
+ if(call.status==="ended")return response({error:"This call has ended."},410);
  const now=Math.floor(Date.now()/1000);
  if(action==="join"||action==="decline"||action==="leave"){
   const state=action==="join"?"joined":action==="decline"?"declined":"left";
   await env.DB.prepare("UPDATE call_participants SET state=?,joined_at=CASE WHEN ?='joined' THEN ? ELSE joined_at END WHERE call_id=? AND user_id=?").bind(state,state,now,id,u.id).run();
   if(action==="decline"){
    await env.DB.prepare("INSERT INTO call_signals(id,call_id,sender_id,recipient_id,signal_type,payload,created_at) VALUES(?,?,?,?, 'reject',NULL,?)").bind(crypto.randomUUID(),id,u.id,call.started_by,now).run();
+   const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM call_participants WHERE call_id=?").bind(id).first<{total:number}>();
+   if((count?.total??0)<=2)await env.DB.prepare("UPDATE call_sessions SET status='ended',ended_at=? WHERE id=?").bind(now,id).run();
   } else if(action==="leave"){
    if(u.id===call.started_by)await env.DB.prepare("UPDATE call_sessions SET status='ended',ended_at=? WHERE id=?").bind(now,id).run();
    await notifyCallPeers(env,id,u.id,"hangup");
@@ -269,6 +272,8 @@ async function sendSignal(req:Request,env:Env,u:UserRow,id:string) {
  const x=await body(req),to=str(x.toUserId,64),kind=str(x.signalType,12),payload=typeof x.payload==="string"?x.payload:"";
  if(!await rateLimit(env.DB,`signal:${u.id}`,120,60))return response({error:"Call signaling rate limit reached."},429);
  if(!["offer","answer","ice","hangup","reject"].includes(kind)||payload.length>20000)return response({error:"Invalid call signal."},400);
+ const callState=await env.DB.prepare("SELECT status FROM call_sessions WHERE id=?").bind(id).first<{status:string}>();
+ if(!callState||callState.status==="ended")return response({error:"This call has ended."},410);
  const participants=await env.DB.prepare("SELECT user_id,state FROM call_participants WHERE call_id=? AND user_id IN (?,?)").bind(id,u.id,to).all<{user_id:string;state:string}>();
  if(participants.results?.length!==2||!participants.results.some(p=>p.user_id===u.id)||!participants.results.some(p=>p.user_id===to))return response({error:"Call participant not found."},403);
  await env.DB.prepare("INSERT INTO call_signals(id,call_id,sender_id,recipient_id,signal_type,payload,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),id,u.id,to,kind,payload,Math.floor(Date.now()/1000)).run();
