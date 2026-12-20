@@ -1,30 +1,34 @@
-# Hello
+# Adda
 
-Hello is an Android-first, installable messaging PWA. The repository/project name is **Adda**; the user-facing app name is **Hello**.
+Adda is an Android-first, installable messaging PWA. It is designed around username-based accounts, controlled contact requests and private conversations.
 
-## Product direction
+## Current implementation
 
-- Username/password accounts with optional email or phone details
-- Account recovery using security questions and recovery codes
-- Message requests before users become contacts
-- Real-time private text and media messaging
-- Group conversations
-- One-to-one and group audio/video calling
-- Responsive, mobile-first interface with installable PWA support
+- Username/password registration and login, secure HttpOnly sessions and logout
+- PBKDF2 password hashing with per-user salts
+- One-time recovery codes and security-question storage/API setup
+- User search, message requests, mutual contacts
+- Direct and group conversations, text messaging and polling-based updates
+- Peer-to-peer WebRTC signaling API for audio/video calls (client call UI and real-world call testing remain in progress)
+- Responsive React + TypeScript + Vite PWA shell
 
-## Planned architecture
+## Architecture
 
-- React + TypeScript + Vite for the client
-- Cloudflare Workers for the API
-- Cloudflare D1 for relational application data
-- Durable Objects for conversation coordination and real-time WebSocket sessions
-- Cloudflare R2 for user-uploaded media (only after the bucket is enabled)
-- WebRTC for audio/video, with a free-tier-first calling strategy
+- Cloudflare Pages for the frontend and Pages Functions
+- Cloudflare D1 for accounts, contacts, messages, groups, sessions and call signaling
+- Browser WebRTC for peer-to-peer calls; no paid SFU or TURN service is enabled
+- R2 media uploads are pending manual R2 activation and bucket setup
 
-## Cost and deployment constraints
+## Free-tier and deployment safety
 
-Do not enable Workers Paid or any paid Cloudflare product without explicit approval. Design for free-tier limits, enforce application-level quotas, and do not promise that third-party usage can never incur charges unless billing controls prove that. Existing Cloudflare resources must remain untouched.
+Do not enable Workers Paid or any paid Cloudflare product without explicit approval. Keep traffic and storage within free allowances where possible. Application-level quotas do not guarantee zero provider overage; monitor usage before opening the service to the public. Existing Cloudflare resources must remain untouched.
 
-## Status
+## Development
 
-Initial repository setup. Production services and deployment are not configured yet.
+```bash
+npm install
+npm run typecheck:worker
+npm run build
+```
+
+The Pages Functions API route is in `functions/api/[[path]].ts`; the Worker implementation is in `worker/src/index.ts`. D1 migrations are in `migrations/`.
