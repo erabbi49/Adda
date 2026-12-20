@@ -289,7 +289,7 @@ async function getSignals(env:Env,u:UserRow,id:string) {
 export default { async fetch(req:Request,env:Env):Promise<Response> {
  const url=new URL(req.url),p=url.pathname;
  try {
-  if(p==="/api/health"&&req.method==="GET")return response({ok:true,app:"Adda"});
+  if(p==="/api/health"&&req.method==="GET"){await env.DB.prepare("SELECT 1 AS ok").first();return response({ok:true,app:"Adda",database:"ok"});}
   if(p==="/api/auth/register"&&req.method==="POST")return register(req,env);
   if(p==="/api/auth/login"&&req.method==="POST")return login(req,env);
   if(p==="/api/auth/recover"&&req.method==="POST")return resetWithCode(req,env);
