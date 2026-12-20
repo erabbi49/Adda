@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleUserRound, LogOut, MessageCircle, MessageSquare, Plus, Search, Send, Settings, ShieldCheck, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, LogOut, MessageCircle, MessageSquare, Plus, Search, Send, Settings, ShieldCheck, UserPlus, Users, X } from "lucide-react";
 
 type User={id:string;username:string;displayName:string;email:string|null;phone:string|null};
 type Message={id:string;sender_id:string;body:string|null;message_type:string;created_at:number;username:string;display_name:string};
