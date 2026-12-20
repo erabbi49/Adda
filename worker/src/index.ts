@@ -61,7 +61,7 @@ async function register(req:Request,env:Env) {
  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return response({error:"Invalid email address."},400);
  const salt=token(16),id=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
  try { await env.DB.prepare("INSERT INTO users(id,username,password_hash,password_salt,display_name,email,phone,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,username,await passwordHash(pass,salt),salt,name,email,phone,now,now).run(); }
- catch { return response({error:"Username is already taken."},409); }
+ catch (e) { const existing=await env.DB.prepare("SELECT 1 AS found FROM users WHERE username=? COLLATE NOCASE").bind(username).first<{found:number}>().catch(()=>null); if(existing)return response({error:"Username is already taken."},409); console.error("Adda registration insert failed",e); return response({error:"Account creation failed because of a server/database issue. Please try again later."},500); }
  const t=await makeSession(env.DB,id);
  return response({user:{id,username,displayName:name,email,phone}},201,{"set-cookie":setCookie(t,SESSION_TTL)});
 }
