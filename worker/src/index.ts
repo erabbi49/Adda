@@ -208,7 +208,7 @@ async function callAction(req:Request,env:Env,u:UserRow,id:string,action:string)
  return response({error:"Unknown call action."},404);
 }
 async function incomingCalls(env:Env,u:UserRow) {
- const rows=await env.DB.prepare("SELECT c.id,c.conversation_id,c.call_type,c.created_at,c.started_by,caller.username,caller.display_name,conv.kind,conv.title FROM call_sessions c JOIN call_participants p ON p.call_id=c.id JOIN users caller ON caller.id=c.started_by JOIN conversations conv ON conv.id=c.conversation_id WHERE p.user_id=? AND p.state='invited' AND c.status='ringing' AND c.created_at>? ORDER BY c.created_at DESC LIMIT 10").bind(u.id,Math.floor(Date.now()/1000)-120).all<Record<string,unknown>>();
+ const rows=await env.DB.prepare("SELECT c.id,c.conversation_id,c.call_type,c.created_at,c.started_by,caller.username,caller.display_name,conv.kind,conv.title FROM call_sessions c JOIN call_participants p ON p.call_id=c.id JOIN users caller ON caller.id=c.started_by JOIN conversations conv ON conv.id=c.conversation_id WHERE p.user_id=? AND p.state='invited' AND c.status IN ('ringing','active') AND c.created_at>? ORDER BY c.created_at DESC LIMIT 10").bind(u.id,Math.floor(Date.now()/1000)-120).all<Record<string,unknown>>();
  return response({calls:rows.results??[]});
 }
 async function callInfo(env:Env,u:UserRow,id:string) {
@@ -219,7 +219,7 @@ async function callInfo(env:Env,u:UserRow,id:string) {
 }
 async function sendSignal(req:Request,env:Env,u:UserRow,id:string) {
  const x=await body(req),to=str(x.toUserId,64),kind=str(x.signalType,12),payload=typeof x.payload==="string"?x.payload:"";
- if(!["offer","answer","ice","hangup","reject"].includes(kind)||payload.length>12000)return response({error:"Invalid call signal."},400);
+ if(!["offer","answer","ice","hangup","reject"].includes(kind)||payload.length>20000)return response({error:"Invalid call signal."},400);
  const participants=await env.DB.prepare("SELECT user_id,state FROM call_participants WHERE call_id=? AND user_id IN (?,?)").bind(id,u.id,to).all<{user_id:string;state:string}>();
  if(participants.results?.length!==2||!participants.results.some(p=>p.user_id===u.id)||!participants.results.some(p=>p.user_id===to))return response({error:"Call participant not found."},403);
  await env.DB.prepare("INSERT INTO call_signals(id,call_id,sender_id,recipient_id,signal_type,payload,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),id,u.id,to,kind,payload,Math.floor(Date.now()/1000)).run();
