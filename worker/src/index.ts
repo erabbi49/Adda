@@ -255,7 +255,9 @@ export default { async fetch(req:Request,env:Env):Promise<Response> {
   if(m&&req.method==="GET")return messages(req,env,u,m[1],url);
   if(m&&req.method==="POST")return sendMessage(req,env,u,m[1]);
   if(p==="/api/calls"&&req.method==="POST")return createCall(req,env,u);
-  if(p==="/api/calls/incoming"&&req.method==="GET")return incomingCalls(env,u);\n  m=p.match(/^\\/api\\/calls\\/([a-f0-9-]+)$/);\n  if(m&&req.method==="GET")return callInfo(env,u,m[1]);
+  if(p==="/api/calls/incoming"&&req.method==="GET")return incomingCalls(env,u);
+  m=p.match(/^\/api\/calls\/([a-f0-9-]+)$/);
+  if(m&&req.method==="GET")return callInfo(env,u,m[1]);
   m=p.match(/^\/api\/calls\/([a-f0-9-]+)\/(join|decline|leave|end|signals)$/);
   if(m&&m[2]==="signals"&&req.method==="POST")return sendSignal(req,env,u,m[1]);
   if(m&&m[2]==="signals"&&req.method==="GET")return getSignals(env,u,m[1]);
