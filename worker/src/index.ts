@@ -207,6 +207,16 @@ async function callAction(req:Request,env:Env,u:UserRow,id:string,action:string)
  if(action==="end"){await env.DB.prepare("UPDATE call_sessions SET status='ended',ended_at=? WHERE id=?").bind(now,id).run();return response({ok:true});}
  return response({error:"Unknown call action."},404);
 }
+async function incomingCalls(env:Env,u:UserRow) {
+ const rows=await env.DB.prepare("SELECT c.id,c.conversation_id,c.call_type,c.created_at,c.started_by,caller.username,caller.display_name,conv.kind,conv.title FROM call_sessions c JOIN call_participants p ON p.call_id=c.id JOIN users caller ON caller.id=c.started_by JOIN conversations conv ON conv.id=c.conversation_id WHERE p.user_id=? AND p.state='invited' AND c.status='ringing' AND c.created_at>? ORDER BY c.created_at DESC LIMIT 10").bind(u.id,Math.floor(Date.now()/1000)-120).all<Record<string,unknown>>();
+ return response({calls:rows.results??[]});
+}
+async function callInfo(env:Env,u:UserRow,id:string) {
+ const call=await env.DB.prepare("SELECT c.id,c.conversation_id,c.call_type,c.status,c.created_at,c.started_by,conv.kind,conv.title FROM call_sessions c JOIN conversations conv ON conv.id=c.conversation_id JOIN call_participants p ON p.call_id=c.id WHERE c.id=? AND p.user_id=?").bind(id,u.id).first<Record<string,unknown>>();
+ if(!call)return response({error:"Call not found."},404);
+ const rows=await env.DB.prepare("SELECT p.user_id,p.state,u.username,u.display_name FROM call_participants p JOIN users u ON u.id=p.user_id WHERE p.call_id=?").bind(id).all<Record<string,unknown>>();
+ return response({call,participants:rows.results??[]});
+}
 async function sendSignal(req:Request,env:Env,u:UserRow,id:string) {
  const x=await body(req),to=str(x.toUserId,64),kind=str(x.signalType,12),payload=typeof x.payload==="string"?x.payload:"";
  if(!["offer","answer","ice","hangup","reject"].includes(kind)||payload.length>12000)return response({error:"Invalid call signal."},400);
@@ -244,7 +254,7 @@ export default { async fetch(req:Request,env:Env):Promise<Response> {
   m=p.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages$/);
   if(m&&req.method==="GET")return messages(req,env,u,m[1],url);
   if(m&&req.method==="POST")return sendMessage(req,env,u,m[1]);
-  if(p==="/api/calls"&&req.method==="POST")return createCall(req,env,u);
+  if(p==="/api/calls"&&req.method==="POST")return createCall(req,env,u);\n  if(p==="/api/calls/incoming"&&req.method==="GET")return incomingCalls(env,u);\n  m=p.match(/^\\/api\\/calls\\/([a-f0-9-]+)$/);\n  if(m&&req.method==="GET")return callInfo(env,u,m[1]);
   m=p.match(/^\/api\/calls\/([a-f0-9-]+)\/(join|decline|leave|end|signals)$/);
   if(m&&m[2]==="signals"&&req.method==="POST")return sendSignal(req,env,u,m[1]);
   if(m&&m[2]==="signals"&&req.method==="GET")return getSignals(env,u,m[1]);
