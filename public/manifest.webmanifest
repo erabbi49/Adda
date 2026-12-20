@@ -1,10 +1,18 @@
 {
-  "name": "Hello",
-  "short_name": "Hello",
+  "name": "Adda",
+  "short_name": "Adda",
   "description": "Private conversations, made simple.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#10131b",
   "theme_color": "#10131b",
-  "icons": []
+  "icons": [
+    {
+      "src": "/adda.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
