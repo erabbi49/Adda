@@ -22,7 +22,7 @@ function getCookie(req:Request) { for(const part of (req.headers.get("cookie")??
 function setCookie(value:string,age:number) { return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`; }
 async function body(req:Request) { try { return await req.json() as Record<string,unknown>; } catch { throw new Error("Invalid JSON body."); } }
 function str(v:unknown,max:number) { return typeof v==="string"?v.trim().slice(0,max):""; }
-function publicUser(u:UserRow) { return {id:u.id,username:u.username,displayName:u.display_name,email:u.email,phone:u.phone}; }
+function publicUser(u:UserRow) { return {id:u.id,username:u.username,displayName:u.display_name}; }\nfunction accountUser(u:UserRow) { return {...publicUser(u),email:u.email,phone:u.phone}; }
 async function auth(req:Request,db:D1Database) {
  const t=getCookie(req); if(!t)return null;
  const now=Math.floor(Date.now()/1000);
@@ -81,7 +81,7 @@ async function login(req:Request,env:Env) {
  }
  await env.DB.prepare("DELETE FROM login_limits WHERE username_key=?").bind(username).run();
  const t=await makeSession(env.DB,u.id);
- return response({user:publicUser(u)},200,{"set-cookie":setCookie(t,SESSION_TTL)});
+ return response({user:accountUser(u)},200,{"set-cookie":setCookie(t,SESSION_TTL)});
 }
 async function recoverySetup(req:Request,env:Env,u:UserRow) {
  const x=await body(req),items=Array.isArray(x.questions)?x.questions:[];
@@ -159,7 +159,7 @@ async function requests(env:Env,u:UserRow,url:URL) {
  const col=box==="outgoing"?"r.sender_id":"r.recipient_id";
  const other=box==="outgoing"?"r.recipient_id":"r.sender_id";
  const rows=await env.DB.prepare(`SELECT r.id,r.status,r.created_at,u.id AS user_id,u.username,u.display_name,u.email,u.phone,u.disabled_at FROM message_requests r JOIN users u ON u.id=${other} WHERE ${col}=? AND r.status='pending' ORDER BY r.created_at DESC LIMIT 50`).bind(u.id).all<Record<string,unknown>>();
- return response({requests:(rows.results??[]).map(r=>({id:r.id,status:r.status,createdAt:r.created_at,user:{id:r.user_id,username:r.username,displayName:r.display_name,email:r.email,phone:r.phone}}))});
+ return response({requests:(rows.results??[]).map(r=>({id:r.id,status:r.status,createdAt:r.created_at,user:{id:r.user_id,username:r.username,displayName:r.display_name,}}))});
 }
 async function answerRequest(env:Env,u:UserRow,id:string,accept:boolean) {
  const req=await env.DB.prepare("SELECT sender_id,recipient_id,status FROM message_requests WHERE id=? AND recipient_id=?").bind(id,u.id).first<{sender_id:string;recipient_id:string;status:string}>();
@@ -294,7 +294,7 @@ export default { async fetch(req:Request,env:Env):Promise<Response> {
   if(p==="/api/auth/login"&&req.method==="POST")return login(req,env);
   if(p==="/api/auth/recover"&&req.method==="POST")return resetWithCode(req,env);
   if(p==="/api/auth/recover/questions"&&req.method==="POST")return resetWithQuestions(req,env);
-  if(p==="/api/auth/me"&&req.method==="GET"){const u=await auth(req,env.DB);return u?response({user:publicUser(u)}):response({error:"Not signed in."},401);}
+  if(p==="/api/auth/me"&&req.method==="GET"){const u=await auth(req,env.DB);return u?response({user:accountUser(u)}):response({error:"Not signed in."},401);}
   if(p==="/api/auth/logout"&&req.method==="POST"){const t=getCookie(req);if(t)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await hash(t)).run();return response({ok:true},200,{"set-cookie":setCookie("",0)});}
   const u=await requireAuth(req,env);
   if(p==="/api/account/recovery"&&req.method==="POST")return recoverySetup(req,env,u);
