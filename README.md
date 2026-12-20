@@ -9,7 +9,7 @@ Adda is an Android-first, installable messaging PWA. It is designed around usern
 - One-time recovery codes and security-question storage/API setup
 - User search, message requests, mutual contacts
 - Direct and group conversations, text messaging and polling-based updates
-- Peer-to-peer WebRTC signaling API for audio/video calls (client call UI and real-world call testing remain in progress)
+- Peer-to-peer WebRTC audio/video calling and group-call mesh signaling (STUN-only; real-world device/network testing remains required)
 - Responsive React + TypeScript + Vite PWA shell
 
 ## Architecture
@@ -18,6 +18,13 @@ Adda is an Android-first, installable messaging PWA. It is designed around usern
 - Cloudflare D1 for accounts, contacts, messages, groups, sessions and call signaling
 - Browser WebRTC for peer-to-peer calls; no paid SFU or TURN service is enabled
 - R2 media uploads are pending manual R2 activation and bucket setup
+
+## Current limitations
+
+- Messages are not end-to-end encrypted; the server processes message text. Do not use this prototype for highly sensitive conversations.
+- Media/file uploads, read receipts, typing indicators, message editing/deletion, and push notifications are not implemented.
+- WebRTC calls use public STUN only; networks that require TURN relay may fail. Group calls are limited to four participants.
+- No independent security audit or full multi-device QA has been completed.
 
 ## Free-tier and deployment safety
 
