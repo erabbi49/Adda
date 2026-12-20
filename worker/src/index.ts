@@ -75,8 +75,9 @@ async function login(req:Request,env:Env) {
  const salt=u?.password_salt??"00000000000000000000000000000000";
  const actual=await passwordHash(pass,salt);
  if(!u||u.disabled_at||!equal(actual,u.password_hash??"0".repeat(64))) {
-  const start=!lim||now-lim.window_started_at>900?now:lim.window_started_at;
-  const count=start===now?1:(lim?.failed_count??0)+1;
+  const expired=!lim||now-lim.window_started_at>900;
+  const start=expired?now:lim.window_started_at;
+  const count=expired?1:(lim?.failed_count??0)+1;
   await env.DB.prepare("INSERT INTO login_limits(username_key,failed_count,window_started_at,locked_until) VALUES(?,?,?,?) ON CONFLICT(username_key) DO UPDATE SET failed_count=excluded.failed_count,window_started_at=excluded.window_started_at,locked_until=excluded.locked_until").bind(username,count,start,count>=8?now+900:null).run();
   return response({error:"Invalid username or password."},401);
  }
