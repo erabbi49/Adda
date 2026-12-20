@@ -99,7 +99,7 @@ async function recoverySetup(req:Request,env:Env,u:UserRow) {
  return response({ok:true,recoveryCodes:codes,warning:"Save these codes somewhere private. Each code can be used once."});
 }
 async function resetWithCode(req:Request,env:Env) {
- const x=await body(req),username=str(x.username,24).toLowerCase(),code=str(x.code,32).toUpperCase(),pass=typeof x.newPassword==="string"?x.newPassword:"";
+ const x=await body(req),username=str(x.username,24).toLowerCase(),code=str(x.code,32).toUpperCase(),pass=typeof x.newPassword==="string"?x.newPassword:"";\n if(!await rateLimit(env.DB,`recover:${username}`,10,3600))return response({error:"Too many recovery attempts. Try again later."},429);
  if(!/^[a-z0-9_]{3,24}$/.test(username)||code.length<8||pass.length<10||pass.length>128)return response({error:"Enter your username, recovery code and a new password of at least 10 characters."},400);
  const u=await env.DB.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE").bind(username).first<{id:string}>();
  if(!u)return response({error:"Invalid recovery details."},400);
@@ -114,7 +114,7 @@ async function resetWithCode(req:Request,env:Env) {
  return response({ok:true,message:"Password reset. Please log in again."});
 }
 async function resetWithQuestions(req:Request,env:Env) {
- const x=await body(req),username=str(x.username,24).toLowerCase(),items=Array.isArray(x.questions)?x.questions:[],pass=typeof x.newPassword==="string"?x.newPassword:"";
+ const x=await body(req),username=str(x.username,24).toLowerCase(),items=Array.isArray(x.questions)?x.questions:[],pass=typeof x.newPassword==="string"?x.newPassword:"";\n if(!await rateLimit(env.DB,`recover:${username}`,10,3600))return response({error:"Too many recovery attempts. Try again later."},429);
  if(!/^[a-z0-9_]{3,24}$/.test(username)||items.length<2||items.length>3||pass.length<10||pass.length>128)return response({error:"Enter your username, two security answers and a new password of at least 10 characters."},400);
  const user=await env.DB.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE").bind(username).first<{id:string}>();
  if(!user)return response({error:"Invalid recovery details."},400);
@@ -264,7 +264,7 @@ async function callInfo(env:Env,u:UserRow,id:string) {
  return response({call,participants:rows.results??[]});
 }
 async function sendSignal(req:Request,env:Env,u:UserRow,id:string) {
- const x=await body(req),to=str(x.toUserId,64),kind=str(x.signalType,12),payload=typeof x.payload==="string"?x.payload:"";
+ const x=await body(req),to=str(x.toUserId,64),kind=str(x.signalType,12),payload=typeof x.payload==="string"?x.payload:"";\n if(!await rateLimit(env.DB,`signal:${u.id}`,120,60))return response({error:"Call signaling rate limit reached."},429);
  if(!["offer","answer","ice","hangup","reject"].includes(kind)||payload.length>20000)return response({error:"Invalid call signal."},400);
  const participants=await env.DB.prepare("SELECT user_id,state FROM call_participants WHERE call_id=? AND user_id IN (?,?)").bind(id,u.id,to).all<{user_id:string;state:string}>();
  if(participants.results?.length!==2||!participants.results.some(p=>p.user_id===u.id)||!participants.results.some(p=>p.user_id===to))return response({error:"Call participant not found."},403);
