@@ -22,7 +22,8 @@ function getCookie(req:Request) { for(const part of (req.headers.get("cookie")??
 function setCookie(value:string,age:number) { return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`; }
 async function body(req:Request) { try { return await req.json() as Record<string,unknown>; } catch { throw new Error("Invalid JSON body."); } }
 function str(v:unknown,max:number) { return typeof v==="string"?v.trim().slice(0,max):""; }
-function publicUser(u:UserRow) { return {id:u.id,username:u.username,displayName:u.display_name}; }\nfunction accountUser(u:UserRow) { return {...publicUser(u),email:u.email,phone:u.phone}; }
+function publicUser(u:UserRow) { return {id:u.id,username:u.username,displayName:u.display_name}; }
+function accountUser(u:UserRow) { return {...publicUser(u),email:u.email,phone:u.phone}; }
 async function auth(req:Request,db:D1Database) {
  const t=getCookie(req); if(!t)return null;
  const now=Math.floor(Date.now()/1000);
