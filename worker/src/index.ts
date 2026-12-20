@@ -193,6 +193,11 @@ async function createCall(req:Request,env:Env,u:UserRow) {
  ]);
  return response({call:{id,conversationId:cid,type,status:"ringing",createdAt:now}},201);
 }
+async function notifyCallPeers(env:Env,id:string,fromUser:string,signalType:"hangup"|"reject") {
+ const peers=await env.DB.prepare("SELECT user_id FROM call_participants WHERE call_id=? AND user_id<>?").bind(id,fromUser).all<{user_id:string}>();
+ const now=Math.floor(Date.now()/1000);
+ if(peers.results?.length)await env.DB.batch(peers.results.map(p=>env.DB.prepare("INSERT INTO call_signals(id,call_id,sender_id,recipient_id,signal_type,payload,created_at) VALUES(?,?,?,?,?,NULL,?)").bind(crypto.randomUUID(),id,fromUser,p.user_id,signalType,now)));
+}
 async function callAction(req:Request,env:Env,u:UserRow,id:string,action:string) {
  const call=await env.DB.prepare("SELECT c.id,c.conversation_id,c.status,c.started_by FROM call_sessions c JOIN call_participants p ON p.call_id=c.id WHERE c.id=? AND p.user_id=?").bind(id,u.id).first<{id:string;conversation_id:string;status:string;started_by:string}>();
  if(!call)return response({error:"Call not found."},404);
@@ -200,11 +205,21 @@ async function callAction(req:Request,env:Env,u:UserRow,id:string,action:string)
  if(action==="join"||action==="decline"||action==="leave"){
   const state=action==="join"?"joined":action==="decline"?"declined":"left";
   await env.DB.prepare("UPDATE call_participants SET state=?,joined_at=CASE WHEN ?='joined' THEN ? ELSE joined_at END WHERE call_id=? AND user_id=?").bind(state,state,now,id,u.id).run();
-  if(action==="leave"&&u.id===call.started_by)await env.DB.prepare("UPDATE call_sessions SET status='ended',ended_at=? WHERE id=?").bind(now,id).run();
-  else if(action==="join")await env.DB.prepare("UPDATE call_sessions SET status='active' WHERE id=? AND status='ringing'").bind(id).run();
+  if(action==="decline"){
+   await env.DB.prepare("INSERT INTO call_signals(id,call_id,sender_id,recipient_id,signal_type,payload,created_at) VALUES(?,?,?,?, 'reject',NULL,?)").bind(crypto.randomUUID(),id,u.id,call.started_by,now).run();
+  } else if(action==="leave"){
+   if(u.id===call.started_by)await env.DB.prepare("UPDATE call_sessions SET status='ended',ended_at=? WHERE id=?").bind(now,id).run();
+   await notifyCallPeers(env,id,u.id,"hangup");
+  } else {
+   await env.DB.prepare("UPDATE call_sessions SET status='active' WHERE id=? AND status='ringing'").bind(id).run();
+  }
   return response({ok:true});
  }
- if(action==="end"){await env.DB.prepare("UPDATE call_sessions SET status='ended',ended_at=? WHERE id=?").bind(now,id).run();return response({ok:true});}
+ if(action==="end"){
+  await env.DB.prepare("UPDATE call_sessions SET status='ended',ended_at=? WHERE id=?").bind(now,id).run();
+  await notifyCallPeers(env,id,u.id,"hangup");
+  return response({ok:true});
+ }
  return response({error:"Unknown call action."},404);
 }
 async function incomingCalls(env:Env,u:UserRow) {
