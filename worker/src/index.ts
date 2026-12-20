@@ -102,6 +102,26 @@ async function resetWithCode(req:Request,env:Env) {
  ]);
  return response({ok:true,message:"Password reset. Please log in again."});
 }
+async function resetWithQuestions(req:Request,env:Env) {
+ const x=await body(req),username=str(x.username,24).toLowerCase(),items=Array.isArray(x.questions)?x.questions:[],pass=typeof x.newPassword==="string"?x.newPassword:"";
+ if(!/^[a-z0-9_]{3,24}$/.test(username)||items.length<2||items.length>3||pass.length<10||pass.length>128)return response({error:"Enter your username, two security answers and a new password of at least 10 characters."},400);
+ const user=await env.DB.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE").bind(username).first<{id:string}>();
+ if(!user)return response({error:"Invalid recovery details."},400);
+ const seen=new Set<string>();
+ for(const raw of items){
+  const item=raw as Record<string,unknown>,key=str(item.key,48),answer=str(item.answer,200).toLowerCase().replace(/\\s+/g," ");
+  if(!key||answer.length<3||seen.has(key))return response({error:"Invalid recovery details."},400);
+  seen.add(key);
+  const stored=await env.DB.prepare("SELECT answer_hash,answer_salt FROM security_questions WHERE user_id=? AND question_key=?").bind(user.id,key).first<{answer_hash:string;answer_salt:string}>();
+  if(!stored||!equal(await passwordHash(answer,stored.answer_salt),stored.answer_hash))return response({error:"Invalid recovery details."},400);
+ }
+ const salt=token(16),now=Math.floor(Date.now()/1000);
+ await env.DB.batch([
+  env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,updated_at=? WHERE id=?").bind(await passwordHash(pass,salt),salt,now,user.id),
+  env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id)
+ ]);
+ return response({ok:true,message:"Password reset. Please log in again."});
+}
 async function searchUsers(req:Request,env:Env,u:UserRow,url:URL) {
  const q=(url.searchParams.get("q")??"").trim().replace(/^@/,"").slice(0,24);
  if(q.length<2)return response({users:[]});
@@ -253,7 +273,7 @@ export default { async fetch(req:Request,env:Env):Promise<Response> {
   if(p==="/api/health"&&req.method==="GET")return response({ok:true,app:"Adda"});
   if(p==="/api/auth/register"&&req.method==="POST")return register(req,env);
   if(p==="/api/auth/login"&&req.method==="POST")return login(req,env);
-  if(p==="/api/auth/recover"&&req.method==="POST")return resetWithCode(req,env);
+  if(p==="/api/auth/recover"&&req.method==="POST")return resetWithCode(req,env);\n  if(p==="/api/auth/recover/questions"&&req.method==="POST")return resetWithQuestions(req,env);
   if(p==="/api/auth/me"&&req.method==="GET"){const u=await auth(req,env.DB);return u?response({user:publicUser(u)}):response({error:"Not signed in."},401);}
   if(p==="/api/auth/logout"&&req.method==="POST"){const t=getCookie(req);if(t)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await hash(t)).run();return response({ok:true},200,{"set-cookie":setCookie("",0)});}
   const u=await requireAuth(req,env);
