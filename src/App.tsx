@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Camera, CameraOff, Check, ChevronDown, LogOut, MessageCircle, MessageSquare, Mic, MicOff, Phone, PhoneOff, Plus, Search, Send, Settings, ShieldCheck, UserPlus, Users, Video, X } from "lucide-react";
 
-type User={id:string;username:string;displayName:string;email:string|null;phone:string|null};
+type User={id:string;username:string;displayName:string;email?:string|null;phone?:string|null};
 type Message={id:string;sender_id:string;body:string|null;message_type:string;created_at:number;username:string;display_name:string};
 type Conversation={id:string;kind:"direct"|"group";title:string|null;updated_at:number;last_message:string|null;last_message_at:number|null;peer?:{id:string;username:string;display_name:string}|null};
 type Contact=User&{createdAt:number};
