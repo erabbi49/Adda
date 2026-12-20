@@ -35,6 +35,17 @@ async function member(db:D1Database,conversationId:string,userId:string) {
 async function contacts(db:D1Database,a:string,b:string) {
  return !!(await db.prepare("SELECT 1 FROM contacts WHERE owner_id=? AND contact_id=?").bind(a,b).first());
 }
+async function rateLimit(db:D1Database,key:string,max:number,windowSeconds:number) {
+ const now=Math.floor(Date.now()/1000);
+ const row=await db.prepare("SELECT window_started_at,request_count FROM rate_limits WHERE rate_key=?").bind(key).first<{window_started_at:number;request_count:number}>();
+ if(!row||now-row.window_started_at>=windowSeconds){
+  await db.prepare("INSERT INTO rate_limits(rate_key,window_started_at,request_count) VALUES(?,?,1) ON CONFLICT(rate_key) DO UPDATE SET window_started_at=excluded.window_started_at,request_count=1").bind(key,now).run();
+  return true;
+ }
+ if(row.request_count>=max)return false;
+ await db.prepare("UPDATE rate_limits SET request_count=request_count+1 WHERE rate_key=?").bind(key).run();
+ return true;
+}
 async function makeSession(db:D1Database,userId:string) {
  const t=token(),now=Math.floor(Date.now()/1000);
  await db.prepare("INSERT INTO sessions(token_hash,user_id,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?)").bind(await hash(t),userId,now,now+SESSION_TTL,now).run();
