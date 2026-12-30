@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.CALL_PHONE"/>
+  <uses-permission android:name="android.permission.READ_CONTACTS"/>
+  <application android:label="Lite Dialer" android:theme="@android:style/Theme.DeviceDefault.DayNight">
+    <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.DIAL"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.DIAL"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="tel"/></intent-filter>
+    </activity>
+    <activity android:name=".CallActivity" android:taskAffinity="com.rabbi.lite.call" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"/>
+    <service android:name=".Calls" android:exported="true" android:permission="android.permission.BIND_INCALL_SERVICE">
+      <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>
+      <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>
+    </service>
+  </application>
+</manifest>

@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(tdw C)
+add_library(tdjson SHARED IMPORTED)
+set_target_properties(tdjson PROPERTIES IMPORTED_LOCATION ${CMAKE_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libtdjson.so IMPORTED_NO_SONAME TRUE)
+add_library(tdw SHARED tdw.c)
+target_link_libraries(tdw tdjson)
