@@ -22,6 +22,7 @@ object TelegramSessionManager {
     @Volatile private var listener: ((String) -> Unit)? = null
     @Volatile private var pending: Pending? = null
     private data class Pending(val number: String, val since: Long, val latch: CountDownLatch = CountDownLatch(1),
+        @Volatile var outgoingMessageId: Long = 0L,
         @Volatile var name: String? = null, @Volatile var error: String? = null)
 
     fun state() = stateText
@@ -143,7 +144,10 @@ object TelegramSessionManager {
             pending = p
             val content = TdApi.InputMessageText(TdApi.FormattedText(p.number, null), null, true)
             td.send(TdApi.SendMessage(target, null, null, null, null, content), Client.ResultHandler { r ->
-                if (r is TdApi.Error) { p.error = "Telegram send failed: ${r.message}"; p.latch.countDown() }
+                when (r) {
+                    is TdApi.Message -> p.outgoingMessageId = r.id
+                    is TdApi.Error -> { p.error = "Telegram send failed: ${r.message}"; p.latch.countDown() }
+                }
             })
             val received = p.latch.await(timeoutMs, TimeUnit.MILLISECONDS)
             pending = null
@@ -157,8 +161,13 @@ object TelegramSessionManager {
         if (m.chatId != chatId || m.isOutgoing) return
         val text = (m.content as? TdApi.MessageText)?.text?.text ?: return
         val p = pending ?: return
-        if (System.currentTimeMillis() - p.since > 35000 || !hasNumber(text, p.number)) return
-        p.name = extractName(text)
+        if (System.currentTimeMillis() - p.since > 60000) return
+        // The bot quotes the submitted number. TDLib exposes that quote as reply metadata.
+        val replyToId = (m.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L
+        val isReplyToOurRequest = p.outgoingMessageId != 0L && replyToId == p.outgoingMessageId
+        if (!isReplyToOurRequest && !hasNumber(text, p.number)) return
+        val extracted = extractName(text) ?: return
+        p.name = extracted
         p.latch.countDown()
     }
 
