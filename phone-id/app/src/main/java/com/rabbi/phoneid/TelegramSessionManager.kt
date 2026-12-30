@@ -71,6 +71,7 @@ object TelegramSessionManager {
         when (u) {
             is TdApi.UpdateAuthorizationState -> onAuth(u.authorizationState, apiId, apiHash)
             is TdApi.UpdateNewMessage -> onMessage(u.message)
+            is TdApi.UpdateMessageSendSucceeded -> onOutgoingMessageSucceeded(u.message)
         }
     }
 
@@ -157,18 +158,49 @@ object TelegramSessionManager {
         }
     }
 
-    private fun onMessage(m: TdApi.Message) {
-        if (m.chatId != chatId || m.isOutgoing) return
-        val text = (m.content as? TdApi.MessageText)?.text?.text ?: return
+    private fun onOutgoingMessageSucceeded(message: TdApi.Message) {
         val p = pending ?: return
-        if (System.currentTimeMillis() - p.since > 60000) return
-        // The bot quotes the submitted number. TDLib exposes that quote as reply metadata.
+        if (message.chatId != chatId || !message.isOutgoing) return
+        val sentText = (message.content as? TdApi.MessageText)?.text?.text ?: return
+        if (sameNumber(sentText, p.number)) p.outgoingMessageId = message.id
+    }
+
+    private fun onMessage(m: TdApi.Message) {
+        if (m.chatId != chatId) return
+        val p = pending ?: return
+
+        if (m.isOutgoing) {
+            val sentText = (m.content as? TdApi.MessageText)?.text?.text ?: return
+            if (sameNumber(sentText, p.number)) p.outgoingMessageId = m.id
+            return
+        }
+
+        val text = (m.content as? TdApi.MessageText)?.text?.text ?: return
+        if (System.currentTimeMillis() - p.since > 90000) return
+
+        // Prefer a Telegram reply-to match. TDLib may first return a temporary
+        // outgoing message ID, then replace it in UpdateMessageSendSucceeded.
         val replyToId = (m.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L
-        val isReplyToOurRequest = p.outgoingMessageId != 0L && replyToId == p.outgoingMessageId
-        if (!isReplyToOurRequest && !hasNumber(text, p.number)) return
+        val replyMatches = p.outgoingMessageId != 0L && replyToId == p.outgoingMessageId
+        val numberMatches = hasNumber(text, p.number)
+
+        // Some bot versions put the number only in the quoted-message card.
+        // In that case, accept a fresh structured result from this bot chat while
+        // exactly one lookup is pending. The lookup lock serializes requests.
+        val isRecent = m.date.toLong() * 1000L >= p.since - 5000L
+        val looksLikeResult = text.contains("Server 1", ignoreCase = true) &&
+            Regex("(?im)^\\s*Name\\s*:").containsMatchIn(text)
+
+        if (!replyMatches && !numberMatches && !(isRecent && looksLikeResult)) return
         val extracted = extractName(text) ?: return
         p.name = extracted
         p.latch.countDown()
+    }
+
+    private fun sameNumber(a: String, b: String): Boolean {
+        val x = a.filter(Char::isDigit)
+        val y = b.filter(Char::isDigit)
+        return x.isNotEmpty() && x == y
     }
 
     private fun hasNumber(text: String, number: String): Boolean {
@@ -178,7 +210,7 @@ object TelegramSessionManager {
     private fun extractName(text: String): String? {
         val block = Regex("(?is)Server\\s*1\\s*:\\s*(.*?)(?=Server\\s*2\\s*:|Last\\s*Seen\\s*:|$)").find(text)?.groupValues?.get(1) ?: return null
         return Regex("(?im)^\\s*Name\\s*:\\s*(.+?)\\s*$").find(block)?.groupValues?.get(1)?.trim()
-            ?.takeIf { it.isNotBlank() && !it.equals("not found", true) && !it.equals("unknown", true) }
+            ?.takeIf { it.isNotBlank() }
     }
     private fun setState(s: String) { stateText = s; listener?.invoke(s); synchronized(monitor) { monitor.notifyAll() } }
 }
