@@ -1,0 +1,55 @@
+name: Build Phone ID APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [phone-id-companion]
+    paths:
+      - "phone-id/**"
+      - ".github/workflows/phone-id-build.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        name: Checkout Adda
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install TDLib build tools
+        run: sudo apt-get update && sudo apt-get install -y php-cli perl gperf ninja-build
+      - name: Build official TDLib Android arm64 JNI library
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/tdlib/td.git "$RUNNER_TEMP/tdlib-src"
+          cd "$RUNNER_TEMP/tdlib-src/example/android"
+          chmod +x ./*.sh
+          ./check-environment.sh
+          ./fetch-sdk.sh
+          ./build-openssl.sh
+          ./build-tdlib.sh
+          PROJECT="$GITHUB_WORKSPACE/phone-id"
+          test -d tdlib/java
+          test -d tdlib/libs
+          mkdir -p "$PROJECT/app/src/main/java" "$PROJECT/app/src/main/jniLibs/arm64-v8a"
+          cp -R tdlib/java/. "$PROJECT/app/src/main/java/"
+          ABI_DIR="$(find tdlib/libs -type d -name arm64-v8a -print -quit)"
+          test -n "$ABI_DIR"
+          find "$ABI_DIR" -maxdepth 1 -type f -name '*.so' -exec cp {} "$PROJECT/app/src/main/jniLibs/arm64-v8a/" \;
+          test -n "$(find "$PROJECT/app/src/main/jniLibs/arm64-v8a" -maxdepth 1 -name '*.so' -print -quit)"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        working-directory: phone-id
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-id-debug-apk
+          path: phone-id/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
