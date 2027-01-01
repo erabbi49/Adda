@@ -1,0 +1,52 @@
+name: Lite Dialer APK
+on:
+  push:
+    branches: [lite-dialer]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Restore source archive
+        shell: bash
+        run: |
+          base64 -d LiteDialer.zip.b64.part1 > LiteDialer.zip
+          unzip -tq LiteDialer.zip
+          unzip -qo LiteDialer.zip
+      - name: Build
+        shell: bash
+        run: |
+          cd LiteDialer
+          mkdir -p td app/src/main/jniLibs/arm64-v8a
+          curl -fL https://github.com/up9cloud/android-libtdjson/releases/latest/download/libs.tar.gz | tar xz -C td
+          find td -path '*arm64-v8a*' -name '*.so' -exec cp {} app/src/main/jniLibs/arm64-v8a/ \;
+          test -f app/src/main/jniLibs/arm64-v8a/libtdjson.so
+          gradle assembleDebug
+      - name: Upload APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiteDialer-APK
+          path: LiteDialer/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Publish result
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=LiteDialer/app/build/outputs/apk/debug/app-debug.apk
+          if [ -f "$APK" ]; then
+            gh release create "lite-$GITHUB_RUN_NUMBER" "$APK" --target "$GITHUB_SHA" --prerelease --notes "Lite Dialer test build"
+          else
+            gh release create "fail-$GITHUB_RUN_NUMBER" --target "$GITHUB_SHA" --prerelease --notes "$(tail -n 80 LiteDialer/build.log 2>/dev/null || echo 'Build failed before build.log was created.')"
+          fi
